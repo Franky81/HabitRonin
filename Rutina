@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="HabitRonin">
+    <meta name="theme-color" content="#121212">
+
+    <title>HabitRonin Ascension</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <style>
+        body { background-color: #09090b; color: #e4e4e7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+        
+        /* Glassmorphism refinado */
+        .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1); }
+        .glass-modal { background: rgba(9, 9, 11, 0.9); backdrop-filter: blur(12px); }
+        
+        /* Animaciones */
+        @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-5px); } 100% { transform: translateY(0px); } }
+        .trophy-anim { animation: float 3s ease-in-out infinite; }
+        
+        @keyframes shake { 
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .critical-hit-anim { animation: shake 0.5s; border-color: #fbbf24 !important; box-shadow: 0 0 20px rgba(251, 191, 36, 0.5); }
+        
+        @keyframes pop { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .popup-anim { animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+
+        .has-note::after { content: ''; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); width: 3px; height: 3px; background-color: #fbbf24; border-radius: 50%; }
+        ::-webkit-scrollbar { width: 0px; background: transparent; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none relative">
+
+    <canvas id="confettiCanvas" class="fixed inset-0 pointer-events-none z-[100]"></canvas>
+
+    <div id="criticalOverlay" class="fixed inset-0 pointer-events-none z-[90] flex items-center justify-center opacity-0 transition-opacity duration-500">
+        <h1 class="text-6xl font-black italic text-yellow-400 drop-shadow-[0_0_15px_rgba(250,204,21,0.8)] rotate-[-10deg] scale-150">¡CRÍTICO!</h1>
+    </div>
+
+    <header class="pt-12 pb-4 px-5 grid grid-cols-2 gap-4 items-center m-2">
+        <div>
+            <h1 class="text-[10px] uppercase tracking-[0.2em] text-gray-500 font-bold mb-1" id="greetingText">HÁBITOS</h1>
+            <div class="text-3xl font-black text-white flex items-center gap-3">
+                <span id="levelDisplay">Lvl 1</span>
+                <div class="relative h-2 w-16 bg-gray-800 rounded-full overflow-hidden">
+                    <div id="xpBarMini" class="absolute h-full bg-purple-500 transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+            <div class="text-[10px] text-gray-500 mt-1 font-mono pl-1"><span id="xpDisplay">0</span> XP TOTAL</div>
+        </div>
+        <div class="flex justify-end gap-2">
+            <button onclick="openModal('trophyModal')" class="h-11 w-11 rounded-2xl glass flex items-center justify-center text-yellow-500 active:scale-95 transition-all shadow-lg shadow-black/20">
+                <i class="ph-fill ph-trophy text-xl"></i>
+            </button>
+            <button onclick="openModal('shopModal')" class="relative h-11 w-11 rounded-2xl glass flex items-center justify-center text-cyan-400 active:scale-95 transition-all shadow-lg shadow-black/20">
+                <i class="ph-fill ph-snowflake text-xl"></i>
+                <span id="freezeCount" class="absolute -top-1 -right-1 bg-cyan-900 text-cyan-100 text-[9px] font-bold px-1.5 py-0.5 rounded-full border border-cyan-500/50">0</span>
+            </button>
+            <button onclick="openModal('settingsModal')" class="h-11 w-11 rounded-2xl glass flex items-center justify-center text-gray-400 active:scale-95 transition-all shadow-lg shadow-black/20">
+                <i class="ph-fill ph-gear text-xl"></i>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto px-4 pb-32">
+        <section class="mb-8 mt-2">
+            <div class="glass p-4 rounded-3xl shadow-lg shadow-black/20">
+                <div class="flex justify-between items-end mb-4 px-1">
+                    <h2 class="text-xs font-bold text-gray-500 uppercase tracking-widest">Tu Constancia</h2>
+                    <span class="text-[10px] text-gray-600 bg-gray-900/50 px-2 py-1 rounded-full">Toca para Diario</span>
+                </div>
+                <div id="calendarGrid" class="grid grid-cols-7 gap-2 text-center text-sm"></div>
+            </div>
+        </section>
+
+        <section>
+            <div class="flex justify-between items-center mb-5 px-2">
+                <h2 class="text-xs font-bold text-gray-500 uppercase tracking-widest">Misiones Activas</h2>
+                <button onclick="openModal('addModal')" class="text-purple-400 hover:text-purple-300 active:scale-90 transition-transform">
+                    <i class="ph-fill ph-plus-circle text-3xl drop-shadow-[0_0_10px_rgba(168,85,247,0.4)]"></i>
+                </button>
+            </div>
+            <div id="habitList" class="space-y-4"></div>
+        </section>
+    </main>
+
+    <div id="dailyQuoteModal" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-6 bg-black/90 backdrop-blur-xl transition-all">
+        <div class="w-full max-w-sm text-center popup-anim">
+            <div class="mb-6 mx-auto w-16 h-16 rounded-full bg-gradient-to-tr from-orange-400 to-red-600 flex items-center justify-center shadow-[0_0_30px_rgba(234,88,12,0.4)]">
+                <i class="ph-fill ph-sun text-3xl text-white"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-white mb-2" id="quoteGreeting">Buenos Días</h2>
+            <div class="h-1 w-20 bg-gray-800 mx-auto mb-6 rounded-full"></div>
+            
+            <p id="dailyQuoteText" class="text-gray-300 text-lg italic font-serif leading-relaxed mb-4">"..."</p>
+            <p id="dailyQuoteAuthor" class="text-purple-400 text-sm font-bold uppercase tracking-widest mb-8">- Autor</p>
+            
+            <button onclick="closeModal('dailyQuoteModal')" class="w-full py-4 bg-white text-black font-bold rounded-2xl shadow-lg hover:scale-[1.02] transition-transform">
+                Comenzar Misión
+            </button>
+        </div>
+    </div>
+
+    <div id="addModal" class="fixed inset-0 bg-black/80 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-[#121214] p-6 rounded-3xl w-full max-w-sm border border-gray-800 shadow-2xl popup-anim">
+            <h3 class="text-xl font-bold mb-6 text-white text-center">Nueva Misión</h3>
+            <input type="text" id="newHabitName" placeholder="Ej: Leer 20 min" class="w-full bg-[#1e1e20] p-4 rounded-xl text-white outline-none focus:ring-2 focus:ring-purple-600 mb-6 border border-gray-700 placeholder-gray-600 transition-all">
+            <div class="flex gap-3">
+                <button onclick="closeModal('addModal')" class="flex-1 py-3 rounded-xl text-gray-400 hover:bg-gray-800 transition-colors">Cancelar</button>
+                <button onclick="addHabit()" class="flex-1 py-3 bg-purple-600 rounded-xl text-white font-bold shadow-[0_5px_20px_rgba(147,51,234,0.3)] hover:bg-purple-500 transition-colors">Aceptar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="timerModal" class="fixed inset-0 bg-black hidden z-[60] flex flex-col items-center justify-center">
+        <button onclick="stopTimer()" class="absolute top-12 right-8 text-gray-500 hover:text-white p-2"><i class="ph ph-x text-3xl"></i></button>
+        
+        <div class="text-center w-full px-8">
+            <h2 id="timerHabitName" class="text-gray-500 text-sm mb-10 uppercase tracking-[0.3em]">Enfoque Profundo</h2>
+            
+            <div class="relative w-64 h-64 mx-auto mb-12 flex items-center justify-center">
+                <div class="absolute inset-0 rounded-full border-4 border-gray-800"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-purple-600 border-t-transparent animate-spin duration-[3000ms]" id="timerSpinner" style="display:none"></div>
+                <div id="timerDisplay" class="text-7xl font-mono font-bold text-white tabular-nums tracking-tighter">00:00</div>
+            </div>
+            
+            <button id="timerBtn" onclick="toggleTimer()" class="h-24 w-24 rounded-full bg-white text-black flex items-center justify-center text-4xl shadow-[0_0_40px_rgba(255,255,255,0.2)] active:scale-90 transition-transform mx-auto">
+                <i class="ph-fill ph-play" id="timerIcon"></i>
+            </button>
+            <p class="mt-12 text-gray-700 text-xs uppercase tracking-widest">No abandones el camino</p>
+        </div>
+    </div>
+
+    <div id="journalModal" class="fixed inset-0 bg-black/95 hidden flex items-end sm:items-center justify-center z-50 p-4 backdrop-blur-md">
+        <div class="bg-[#18181b] p-6 rounded-3xl w-full max-w-sm border border-gray-800 shadow-2xl mb-6 sm:mb-0 popup-anim">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-gray-200" id="journalDateTitle">Reflexión</h3>
+                <button onclick="saveJournal()" class="text-purple-400 font-bold text-xs bg-purple-900/20 px-3 py-1.5 rounded-lg border border-purple-500/30">GUARDAR</button>
+            </div>
+            <textarea id="journalEntry" class="w-full h-48 bg-[#09090b] p-4 rounded-xl text-gray-300 text-sm leading-7 outline-none border border-gray-800 focus:border-purple-500/50 placeholder-gray-700" placeholder="Escribe tus pensamientos..."></textarea>
+            <button onclick="closeModal('journalModal')" class="mt-4 w-full text-gray-600 py-2 text-sm">Cancelar</button>
+        </div>
+    </div>
+
+    <div id="trophyModal" class="fixed inset-0 bg-black/90 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-[#18181b] p-6 rounded-3xl w-full max-w-sm border border-gray-800 max-h-[80vh] overflow-y-auto popup-anim">
+            <h3 class="text-xl font-bold mb-6 text-center text-white">Sala de Trofeos</h3>
+            <div id="trophyList" class="grid grid-cols-1 gap-3"></div>
+            <button onclick="closeModal('trophyModal')" class="mt-6 w-full py-3 bg-gray-900 rounded-xl text-gray-500 text-sm hover:text-white transition-colors">Cerrar</button>
+        </div>
+    </div>
+
+    <div id="shopModal" class="fixed inset-0 bg-black/90 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-[#18181b] p-6 rounded-3xl w-full max-w-sm border border-gray-800 text-center popup-anim">
+            <div class="mx-auto w-20 h-20 rounded-full bg-cyan-950/50 border border-cyan-500/20 flex items-center justify-center mb-4 text-cyan-400 shadow-[0_0_30px_rgba(6,182,212,0.15)]">
+                <i class="ph-fill ph-snowflake text-4xl"></i>
+            </div>
+            <h3 class="text-xl font-bold mb-2 text-white">Criostasis</h3>
+            <p class="text-gray-500 text-sm mb-8 leading-relaxed">Congela el tiempo. Salva una racha perdida sin romper tu cadena.</p>
+            <button onclick="buyFreeze()" class="w-full py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl shadow-[0_5px_20px_rgba(8,145,178,0.3)] transition-all flex items-center justify-center gap-2">
+                <span>Comprar por 300 XP</span>
+            </button>
+            <button onclick="closeModal('shopModal')" class="mt-4 text-gray-600 text-sm">Cancelar</button>
+        </div>
+    </div>
+
+    <div id="settingsModal" class="fixed inset-0 bg-black/90 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-[#18181b] p-6 rounded-3xl w-full max-w-sm border border-gray-800 popup-anim">
+            <h3 class="text-lg font-bold mb-4 text-white">Copia de Seguridad</h3>
+            <textarea id="dataArea" class="w-full h-24 bg-black border border-gray-800 rounded-xl p-3 text-[10px] text-green-500 font-mono mb-4" placeholder="JSON Data..."></textarea>
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <button onclick="exportData()" class="bg-gray-800 py-3 rounded-xl text-xs text-white">Generar</button>
+                <button onclick="copyToClipboard()" class="bg-purple-900/50 border border-purple-500/30 py-3 rounded-xl text-xs text-purple-300">Copiar</button>
+            </div>
+            <button onclick="importData()" class="w-full border border-red-900/50 text-red-400 py-3 rounded-xl text-xs mb-4 hover:bg-red-900/20">Restaurar Datos</button>
+            <button onclick="closeModal('settingsModal')" class="w-full text-gray-600 py-2 text-sm">Cerrar</button>
+        </div>
+    </div>
+
+    <script>
+        // --- BASE DE DATOS DE SABIDURÍA ---
+        const QUOTES = [
+            { t: "No es porque las cosas son difíciles que no nos atrevemos; es porque no nos atrevemos que son difíciles.", a: "Séneca" },
+            { t: "La felicidad de tu vida depende de la calidad de tus pensamientos.", a: "Marco Aurelio" },
+            { t: "Hoy es la victoria sobre tu yo de ayer.", a: "Miyamoto Musashi" },
+            { t: "Somos lo que hacemos repetidamente. La excelencia, entonces, no es un acto, sino un hábito.", a: "Aristóteles" },
+            { t: "Si te caes siete veces, levántate ocho.", a: "Proverbio Japonés" },
+            { t: "Haz cada cosa en la vida como si fuera lo último que fueras a hacer.", a: "Marco Aurelio" },
+            { t: "El hombre que mueve una montaña comienza cargando pequeñas piedras.", a: "Confucio" }
+        ];
+
+        // --- ESTADO ---
+        const STATE = {
+            xp: 0,
+            level: 1,
+            lastLogin: '',
+            inventory: { freezes: 0 },
+            habits: [],
+            journal: {},
+            achievements: []
+        };
+        const ACHIEVEMENTS_DB = [
+            { id: 'first_step', name: 'Iniciado', desc: 'Primer hábito completado', icon: 'ph-footprints', color: 'text-blue-400' },
+            { id: 'week_warrior', name: 'Ronin', desc: 'Racha de 7 días', icon: 'ph-sword', color: 'text-purple-400' },
+            { id: 'mastery', name: 'Shogun', desc: '21 días de disciplina', icon: 'ph-crown', color: 'text-yellow-400' },
+            { id: 'rich', name: 'Atesorador', desc: '1000 XP Acumulados', icon: 'ph-coins', color: 'text-green-400' },
+            { id: 'writer', name: 'Sabio', desc: 'Escribiste en el diario', icon: 'ph-scroll', color: 'text-pink-400' }
+        ];
+
+        // --- AUDIO ENGINE ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'success') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'critical') {
+                // Sonido épico
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.linearRampToValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
+                osc.start(now);
+                osc.stop(now + 0.8);
+            } else if (type === 'freeze') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1200, now);
+                gain.gain.setValueAtTime(0.05, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            }
+        }
+
+        // --- EFECTOS VISUALES ---
+        function fireConfetti(x, y, isCritical = false) {
+            const canvas = document.getElementById('confettiCanvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            const particles = [];
+            const count = isCritical ? 100 : 30;
+            const colors = isCritical ? ['#fbbf24', '#f59e0b', '#ffffff'] : ['#a855f7', '#3b82f6', '#22c55e'];
+
+            for(let i=0; i<count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * (isCritical ? 20 : 10),
+                    vy: (Math.random() - 1) * (isCritical ? 20 : 10),
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    life: 100,
+                    size: isCritical ? Math.random() * 8 + 4 : Math.random() * 4 + 2
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let active = false;
+                particles.forEach(p => {
+                    if(p.life > 0) {
+                        active = true;
+                        p.x += p.vx;
+                        p.y += p.vy;
+                        p.vy += 0.4;
+                        p.life -= 2;
+                        ctx.fillStyle = p.color;
+                        ctx.fillRect(p.x, p.y, p.size, p.size);
+                    }
+                });
+                if(active) requestAnimationFrame(animate);
+                else ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            animate();
+        }
+
+        function triggerCriticalVisuals() {
+            const overlay = document.getElementById('criticalOverlay');
+            overlay.classList.remove('opacity-0');
+            overlay.classList.add('opacity-100');
+            setTimeout(() => {
+                overlay.classList.remove('opacity-100');
+                overlay.classList.add('opacity-0');
+            }, 1200);
+        }
+
+        // --- CORE ---
+        function init() {
+            const saved = localStorage.getItem('habitRoninData');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    Object.assign(STATE, parsed);
+                    if(!STATE.achievements) STATE.achievements = [];
+                    if(!STATE.journal) STATE.journal = {};
+                    STATE.habits.forEach(h => { if(!h.frozenDates) h.frozenDates = []; });
+                } catch(e){}
+            }
+            
+            checkDailyGreeting();
+            updateUI();
+        }
+
+        function checkDailyGreeting() {
+            const today = new Date().toISOString().split('T')[0];
+            const hour = new Date().getHours();
+            
+            // Texto saludo Header
+            let greet = "Buenas noches";
+            if(hour < 12) greet = "Buenos días";
+            else if(hour < 20) greet = "Buenas tardes";
+            document.getElementById('greetingText').innerText = `${greet}, Ronin`;
+
+            // Modal Cita
+            if (STATE.lastLogin !== today) {
+                STATE.lastLogin = today;
+                const randomQuote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+                document.getElementById('quoteGreeting').innerText = greet;
+                document.getElementById('dailyQuoteText').innerText = `"${randomQuote.t}"`;
+                document.getElementById('dailyQuoteAuthor').innerText = `- ${randomQuote.a}`;
+                
+                setTimeout(() => openModal('dailyQuoteModal'), 500); // Pequeño delay para efecto
+                saveData();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('habitRoninData', JSON.stringify(STATE));
+            updateUI();
+        }
+
+        function updateUI() {
+            document.getElementById('levelDisplay').innerText = `Lvl ${STATE.level}`;
+            document.getElementById('xpDisplay').innerText = STATE.xp;
+            // Barra XP (Cicla cada 100)
+            const xpProgress = STATE.xp % 100;
+            document.getElementById('xpBarMini').style.width = `${xpProgress}%`;
+            document.getElementById('freezeCount').innerText = STATE.inventory.freezes;
+            
+            renderHabits();
+            renderCalendar();
+            checkAchievements();
+        }
+
+        // --- LÓGICA HABITOS & GAMIFICACIÓN ---
+        function toggleComplete(id, fromTimer=false, event=null) {
+            const habit = STATE.habits.find(h => h.id === id);
+            const today = new Date().toISOString().split('T')[0];
+
+            if(fromTimer || !habit.completedDates.includes(today)) {
+                if(!habit.completedDates.includes(today)) {
+                    habit.completedDates.push(today);
+                    habit.streak++;
+                    
+                    // LÓGICA CRÍTICA
+                    const isCritical = Math.random() > 0.9; // 10% Chance
+                    const xpGain = isCritical ? 50 : 10;
+                    
+                    addXP(xpGain);
+                    
+                    if (isCritical) {
+                        playSound('critical');
+                        triggerCriticalVisuals();
+                        if(event) fireConfetti(event.clientX, event.clientY, true);
+                        else fireConfetti(window.innerWidth/2, window.innerHeight/2, true);
+                    } else {
+                        playSound('success');
+                        if(event) fireConfetti(event.clientX, event.clientY, false);
+                    }
+                }
+            } else {
+                habit.completedDates = habit.completedDates.filter(d => d !== today);
+                habit.streak = Math.max(0, habit.streak - 1);
+                addXP(-10);
+            }
+            saveData();
+        }
+
+        function addXP(amount) {
+            STATE.xp += amount;
+            const newLevel = Math.floor(STATE.xp / 100) + 1;
+            if (newLevel > STATE.level) {
+                STATE.level = newLevel;
+                // Efecto level up simple
+                alert("¡ASCENSO DE NIVEL!"); 
+            }
+        }
+
+        function addHabit() {
+            const name = document.getElementById('newHabitName').value;
+            if(!name) return;
+            STATE.habits.push({ id: Date.now(), name, streak: 0, completedDates: [], frozenDates: [] });
+            document.getElementById('newHabitName').value = '';
+            closeModal('addModal');
+            saveData();
+        }
+
+        function deleteHabit(id) {
+            if(confirm('¿Abandonar misión?')) {
+                STATE.habits = STATE.habits.filter(h => h.id !== id);
+                saveData();
+            }
+        }
+
+        // --- RENDERIZADO ---
+        function renderHabits() {
+            const container = document.getElementById('habitList');
+            container.innerHTML = '';
+            const today = new Date().toISOString().split('T')[0];
+
+            STATE.habits.forEach(habit => {
+                const isDone = habit.completedDates.includes(today);
+                const isFrozen = habit.frozenDates.includes(today);
+                const progress = Math.min((habit.streak / 21) * 100, 100);
+                
+                // Animación shake si se acaba de hacer crítico (se maneja por clase global, aquí solo estática)
+                let borderClass = isDone ? 'border-green-500/20 bg-green-900/10' : (isFrozen ? 'border-cyan-500/20 bg-cyan-900/10' : 'border-gray-800');
+                if(isDone) borderClass += ' shadow-[0_0_15px_rgba(34,197,94,0.05)]';
+
+                const el = document.createElement('div');
+                el.className = `glass p-4 rounded-2xl flex items-center justify-between transition-all duration-300 ${borderClass} relative overflow-hidden group`;
+                
+                let btnHtml = '';
+                if(isDone) btnHtml = `<button onclick="toggleComplete(${habit.id})" class="h-12 w-12 rounded-xl bg-green-500 flex items-center justify-center text-black shadow-[0_0_20px_rgba(34,197,94,0.5)]"><i class="ph-bold ph-check text-xl"></i></button>`;
+                else if(isFrozen) btnHtml = `<button onclick="useFreezeItem(${habit.id})" class="h-12 w-12 rounded-xl bg-cyan-600 flex items-center justify-center text-white"><i class="ph-bold ph-snowflake text-xl"></i></button>`;
+                else btnHtml = `<button onclick="toggleComplete(${habit.id}, false, event)" class="h-12 w-12 rounded-xl border-2 border-gray-700 hover:border-purple-500 hover:bg-purple-500/10 transition-all flex items-center justify-center"></button>`;
+
+                let timerBtn = (!isDone && !isFrozen) ? `<button onclick="openTimer(${habit.id})" class="mr-3 h-10 w-10 rounded-full flex items-center justify-center text-gray-500 hover:text-white hover:bg-white/5 transition-colors"><i class="ph-fill ph-timer text-2xl"></i></button>` : '';
+                let freezeSmall = (!isDone && !isFrozen) ? `<button onclick="useFreezeItem(${habit.id})" class="mr-1 h-10 w-10 rounded-full flex items-center justify-center text-gray-600 hover:text-cyan-400 transition-colors"><i class="ph-fill ph-snowflake text-lg"></i></button>` : '';
+
+                el.innerHTML = `
+                    <div class="flex-1 z-10 pl-1">
+                        <div class="flex justify-between items-center pr-4">
+                            <h3 class="font-bold text-base ${isDone ? 'text-green-400/80 line-through' : (isFrozen ? 'text-cyan-300' : 'text-gray-200')}">${habit.name}</h3>
+                            <button onclick="deleteHabit(${habit.id})" class="text-xs text-gray-700 hover:text-red-500 p-2 opacity-0 group-hover:opacity-100 transition-opacity"><i class="ph-fill ph-trash"></i></button>
+                        </div>
+                        <div class="flex items-center gap-2 mt-2">
+                             <div class="flex-1 bg-gray-800/50 h-1.5 rounded-full overflow-hidden">
+                                <div class="${isFrozen ? 'bg-cyan-500' : 'bg-gradient-to-r from-purple-600 to-blue-500'} h-full transition-all duration-700" style="width: ${progress}%"></div>
+                            </div>
+                            <span class="text-[10px] text-gray-500 font-mono font-bold">${habit.streak}/21</span>
+                        </div>
+                    </div>
+                    <div class="flex items-center ml-3 z-10">
+                        ${timerBtn}
+                        ${freezeSmall}
+                        ${btnHtml}
+                    </div>
+                `;
+                container.appendChild(el);
+            });
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+            const date = new Date();
+            const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+            const currentDay = date.getDate();
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                const checkDate = new Date(date.getFullYear(), date.getMonth(), i);
+                const dateStr = checkDate.toISOString().split('T')[0];
+                const hasNote = STATE.journal[dateStr] ? 'has-note' : '';
+                
+                let total = STATE.habits.length;
+                let done = STATE.habits.filter(h => h.completedDates.includes(dateStr)).length;
+                let frozen = STATE.habits.filter(h => h.frozenDates.includes(dateStr)).length;
+                let bg = 'bg-gray-800/50'; 
+                let text = 'text-gray-600';
+
+                if (i <= currentDay && total > 0) {
+                    text = 'text-white';
+                    let pct = ((done + frozen) / total) * 100;
+                    if (frozen > 0 && pct >= 100) bg = 'bg-cyan-900/40 border border-cyan-500/50';
+                    else if (pct >= 100) bg = 'bg-green-600 shadow-[0_0_10px_rgba(22,163,74,0.3)]';
+                    else if (pct >= 75) bg = 'bg-blue-900/60 border border-blue-500/30';
+                    else bg = 'bg-red-900/30 border border-red-900/30';
+                }
+
+                const d = document.createElement('div');
+                d.className = `h-8 w-full ${bg} ${text} rounded-lg flex items-center justify-center text-xs font-bold relative ${hasNote} cursor-pointer hover:bg-white/10 transition-colors`;
+                if(i === currentDay) d.classList.add('ring-1', 'ring-white');
+                d.innerText = i;
+                d.onclick = () => openJournal(dateStr);
+                grid.appendChild(d);
+            }
+        }
+
+        // --- TIMER & UTILS ---
+        let activeTimer = null;
+        let timerSeconds = 0;
+        let currentTimerHabitId = null;
+
+        function openTimer(habitId) {
+            currentTimerHabitId = habitId;
+            const h = STATE.habits.find(x => x.id === habitId);
+            document.getElementById('timerHabitName').innerText = h.name;
+            timerSeconds = 20 * 60;
+            const match = h.name.match(/(\d+)\s*min/);
+            if(match) timerSeconds = parseInt(match[1]) * 60;
+            updateTimerDisplay();
+            document.getElementById('timerModal').classList.remove('hidden');
+        }
+        function toggleTimer() {
+            const icon = document.getElementById('timerIcon');
+            const spinner = document.getElementById('timerSpinner');
+            if (activeTimer) {
+                clearInterval(activeTimer);
+                activeTimer = null;
+                icon.className = 'ph-fill ph-play';
+                spinner.style.display = 'none';
+            } else {
+                spinner.style.display = 'block';
+                activeTimer = setInterval(() => {
+                    timerSeconds--;
+                    updateTimerDisplay();
+                    if (timerSeconds <= 0) {
+                        clearInterval(activeTimer);
+                        playSound('success'); // Suena al acabar
+                        toggleComplete(currentTimerHabitId, true);
+                        stopTimer();
+                    }
+                }, 1000);
+                icon.className = 'ph-fill ph-pause';
+            }
+        }
+        function updateTimerDisplay() {
+            const m = Math.floor(timerSeconds / 60).toString().padStart(2, '0');
+            const s = (timerSeconds % 60).toString().padStart(2, '0');
+            document.getElementById('timerDisplay').innerText = `${m}:${s}`;
+        }
+        function stopTimer() {
+            clearInterval(activeTimer);
+            activeTimer = null;
+            document.getElementById('timerModal').classList.add('hidden');
+            document.getElementById('timerIcon').className = 'ph-fill ph-play';
+            document.getElementById('timerSpinner').style.display = 'none';
+        }
+
+        // Modales
+        function openModal(id) { 
+            if(id === 'trophyModal') renderTrophies();
+            document.getElementById(id).classList.remove('hidden'); 
+        }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+        
+        // Journal
+        let currentJournalDate = null;
+        function openJournal(date) {
+            currentJournalDate = date;
+            document.getElementById('journalDateTitle').innerText = date;
+            document.getElementById('journalEntry').value = STATE.journal[date] || '';
+            openModal('journalModal');
+        }
+        function saveJournal() {
+            const txt = document.getElementById('journalEntry').value.trim();
+            if(txt) STATE.journal[currentJournalDate] = txt;
+            else delete STATE.journal[currentJournalDate];
+            saveData(); closeModal('journalModal');
+        }
+
+        // Shop / Inventory
+        function buyFreeze() {
+            if(STATE.xp >= 300) { STATE.xp -= 300; STATE.inventory.freezes++; closeModal('shopModal'); saveData(); alert("Adquirido"); }
+            else alert("Necesitas 300 XP");
+        }
+        function useFreezeItem(id) {
+            const h = STATE.habits.find(x => x.id === id);
+            const t = new Date().toISOString().split('T')[0];
+            if(h.frozenDates.includes(t)) { h.frozenDates = h.frozenDates.filter(d=>d!==t); STATE.inventory.freezes++; }
+            else if(STATE.inventory.freezes > 0) { STATE.inventory.freezes--; h.frozenDates.push(t); playSound('freeze'); }
+            else openModal('shopModal');
+            saveData();
+        }
+
+        // Achievements
+        function checkAchievements() {
+            // Logic reused from previous versions
+            const unlock = (id) => { if(!STATE.achievements.includes(id)) { STATE.achievements.push(id); playSound('success'); alert(`Logro: ${ACHIEVEMENTS_DB.find(a=>a.id===id).name}`); saveData(); }};
+            if(STATE.habits.some(h=>h.completedDates.length>0)) unlock('first_step');
+            if(STATE.habits.some(h=>h.streak>=7)) unlock('week_warrior');
+            if(STATE.habits.some(h=>h.streak>=21)) unlock('mastery');
+            if(STATE.xp>=1000) unlock('rich');
+            if(Object.keys(STATE.journal).length>0) unlock('writer');
+        }
+        function renderTrophies() {
+            const list = document.getElementById('trophyList');
+            list.innerHTML = '';
+            ACHIEVEMENTS_DB.forEach(a => {
+                const u = STATE.achievements.includes(a.id);
+                list.innerHTML += `<div class="p-4 rounded-2xl border flex items-center gap-4 ${u?'bg-gray-800 border-gray-700':'bg-gray-900 border-gray-800 opacity-40'}"><div class="h-12 w-12 rounded-full bg-gray-950 flex items-center justify-center ${u?a.color:'text-gray-600'}"><i class="ph-fill ${a.icon} text-2xl ${u?'trophy-anim':''}"></i></div><div><h4 class="font-bold text-white">${a.name}</h4><p class="text-xs text-gray-500">${a.desc}</p></div></div>`;
+            });
+        }
+
+        // Data
+        function exportData() { document.getElementById('dataArea').value = JSON.stringify(STATE); }
+        function copyToClipboard() { navigator.clipboard.writeText(document.getElementById('dataArea').value); alert("Copiado"); }
+        function importData() { try { Object.assign(STATE, JSON.parse(document.getElementById('dataArea').value)); saveData(); closeModal('settingsModal'); alert("Restaurado"); } catch(e){alert("Error");} }
+
+        init();
+    </script>
+</body>
+</html>
